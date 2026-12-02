@@ -35,9 +35,33 @@
       }
     },
     {
-      "files": ["server.js", "seeds/**/*.js"],
+      "files": ["server.js", "seeds/**/*.js", "stress/**/*.js"],
       "rules": {
         "no-console": "off"
+      }
+    },
+    {
+      "files": ["stress/k6/**/*.js"],
+      "env": {
+        "node": false,
+        "es2020": true
+      },
+      "parserOptions": {
+        "sourceType": "module"
+      },
+      "globals": {
+        "__ENV": "readonly",
+        "__VU": "readonly",
+        "__ITER": "readonly",
+        "open": "readonly"
+      },
+      "rules": {
+        "import/no-unresolved": ["error", { "ignore": ["^k6"] }],
+        "import/extensions": ["error", "always", { "ignorePackages": true }],
+        "node/no-missing-import": "off",
+        "node/no-unpublished-import": "off",
+        "node/no-unsupported-features/es-syntax": "off",
+        "no-restricted-globals": "off"
       }
     }
   ]

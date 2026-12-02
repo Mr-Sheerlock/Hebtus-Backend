@@ -18,6 +18,13 @@
     "lint:fix": "eslint . --fix",
     "seed": "node seeds/seeder.js --import",
     "seed:delete": "node seeds/seeder.js --delete",
+    "stress:seed": "node stress/seed-bulk.js",
+    "stress:reset-race": "node stress/seed-bulk.js --reset-race",
+    "stress:browse": "k6 run stress/k6/browse.js",
+    "stress:auth": "k6 run stress/k6/auth.js",
+    "stress:creator": "k6 run stress/k6/creator.js",
+    "stress:race": "npm run stress:reset-race && k6 run stress/k6/booking-race.js",
+    "stress:soak": "k6 run stress/k6/soak.js",
     "generate-docs": "jsdoc ./ -r -c jsdoc.json --verbose"
   },
   "author": "",
