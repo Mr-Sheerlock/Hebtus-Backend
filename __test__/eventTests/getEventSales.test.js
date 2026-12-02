@@ -15,10 +15,7 @@ const DBstring = process.env.TEST_DATABASE;
 
 beforeAll(async () => {
   // Connect to the test database
-  await mongoose.connect(DBstring, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  });
+  await mongoose.connect(DBstring);
 
   // Create a test event and save to the database
 });
@@ -26,7 +23,7 @@ beforeAll(async () => {
 test('Check valid event parameter', async () => {
   const testUser = await createConfirmedUser.createTestUser();
   const jwtToken = await loginConfirmedUser.loginUser();
-  testEvent = new Event({
+  const testEvent = new Event({
     name: 'loleventxd',
     startDate: Date.now() - 1000 * 60 * 60 * 24 * 10,
     endDate: Date.now() + 1000 * 60 * 60 * 24 * 10, //after 10 days
@@ -36,7 +33,7 @@ test('Check valid event parameter', async () => {
     creatorID: testUser._id,
   });
   await testEvent.save();
-  const res = await request(app)
+  await request(app)
     .get(`/api/v1/events/${testEvent._id}/sales`)
     .set('authorization', `Bearer ${jwtToken}`)
     .expect(200);

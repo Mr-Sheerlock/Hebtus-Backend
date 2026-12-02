@@ -15,15 +15,7 @@ let testEvent;
 
 beforeAll(async () => {
   // await User.deleteMany();
-  console.log('testDb is ', process.env.TEST_DATABASE);
-  await mongoose
-    .connect(DBstring, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    })
-    .then(() => {
-      console.log('TestDB is connected successfuly!');
-    });
+  await mongoose.connect(DBstring);
   await mongoose.connection.db.dropDatabase();
 });
 test('Check entering wrong event id', async () => {

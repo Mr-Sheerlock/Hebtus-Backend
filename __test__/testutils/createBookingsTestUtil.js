@@ -7,8 +7,7 @@ exports.requestBody = async () => {
   let eventID;
   let ticket1ID;
   let ticket2ID;
-  let reqBody1;
-  const event1 = await Event.create({
+  await Event.create({
     name: 'My Event',
     startDate: '2023-05-01T00:00:00.000Z',
     endDate: '2023-05-03T00:00:00.000Z',
@@ -21,7 +20,7 @@ exports.requestBody = async () => {
   }).then((doc) => {
     eventID = doc.id;
   });
-  const ticket1 = await Ticket.create({
+  await Ticket.create({
     eventID: eventID,
     name: 'Premium',
     type: 'VIP',
@@ -33,7 +32,7 @@ exports.requestBody = async () => {
     //console.log(doc);
     ticket1ID = doc.id;
   });
-  const ticket2 = await Ticket.create({
+  await Ticket.create({
     eventID: eventID,
     name: 'Normal Seat',
     type: 'VIP',
@@ -45,7 +44,7 @@ exports.requestBody = async () => {
     ticket2ID = doc.id;
   });
 
-  reqBody1 = {
+  const reqBody1 = {
     userID: '642deb80b1aba5ec6366f9a7',
     eventID: eventID,
     name: {
@@ -83,7 +82,7 @@ exports.requestBody2 = async (creatorID) => {
   let ticket1ID;
   let ticket2ID;
 
-  const event1 = await Event.create({
+  await Event.create({
     name: 'My Eventus',
     startDate: '2023-05-01T00:00:00.000Z',
     endDate: '2023-05-03T00:00:00.000Z',
@@ -98,7 +97,7 @@ exports.requestBody2 = async (creatorID) => {
   }).then((doc) => {
     eventID = doc.id;
   });
-  const event2 = await Event.create({
+  await Event.create({
     name: 'My Event 2',
     startDate: '2023-05-01T00:00:00.000Z',
     endDate: '2023-05-03T00:00:00.000Z',
@@ -112,7 +111,7 @@ exports.requestBody2 = async (creatorID) => {
   }).then((doc) => {
     eventID2 = doc.id;
   });
-  const ticket1 = await Ticket.create({
+  await Ticket.create({
     eventID: eventID,
     name: 'Premium',
     type: 'VIP',
@@ -124,7 +123,7 @@ exports.requestBody2 = async (creatorID) => {
     //console.log(doc);
     ticket1ID = doc.id;
   });
-  const ticket2 = await Ticket.create({
+  await Ticket.create({
     eventID: eventID2,
     name: 'Trash',
     type: 'VIP',

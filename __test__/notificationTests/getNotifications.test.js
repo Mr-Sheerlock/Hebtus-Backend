@@ -9,18 +9,14 @@ const Booking = require('../../models/bookingModel');
 const Notification = require('../../models/notificationModel');
 const loginConfirmedUser = require('../testutils/loginConfirmedUser');
 const createConfirmedUser = require('../testutils/createConfirmedUser');
+
 dotenv.config({ path: './config.env' });
 
 const DBstring = process.env.TEST_DATABASE;
 
-let testEvent;
-
 beforeAll(async () => {
   // Connect to the test database
-  await mongoose.connect(DBstring, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  });
+  await mongoose.connect(DBstring);
 });
 
 test('Check correct returned not', async () => {
@@ -34,7 +30,7 @@ test('Check correct returned not', async () => {
     eventName: 'Atalanta Party 1',
   });
   await newNotification.save();
-  const res = await request(app)
+  await request(app)
     .get(`/api/v1/notifications`)
     .set('authorization', `Bearer ${jwtToken}`)
     .expect(200);

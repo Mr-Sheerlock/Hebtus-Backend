@@ -1,10 +1,14 @@
 {
-  "extends": ["airbnb", "prettier", "plugin:node/recommended"],
+  "root": true,
+  "env": {
+    "node": true
+  },
+  "extends": ["airbnb-base", "prettier", "plugin:node/recommended"],
   "plugins": ["prettier"],
   "rules": {
     "prettier/prettier": "error",
     "spaced-comment": "off",
-    "no-console": "warn",
+    "no-console": ["warn", { "allow": ["error", "warn"] }],
     "consistent-return": "off",
     "func-names": "off",
     "object-shorthand": "off",
@@ -14,6 +18,27 @@
     "no-underscore-dangle": "off",
     "class-methods-use-this": "off",
     "prefer-destructuring": ["error", { "object": true, "array": false }],
-    "no-unused-vars": ["error", { "argsIgnorePattern": "req|res|next|val" }]
-  }
+    "no-unused-vars": [
+      "error",
+      { "argsIgnorePattern": "req|res|next|val", "ignoreRestSiblings": true }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["__test__/**/*.js", "seeds/**/*.js"],
+      "env": {
+        "jest": true
+      },
+      "rules": {
+        "node/no-unpublished-require": "off",
+        "import/no-extraneous-dependencies": ["error", { "devDependencies": true }]
+      }
+    },
+    {
+      "files": ["server.js", "seeds/**/*.js"],
+      "rules": {
+        "no-console": "off"
+      }
+    }
+  ]
 }

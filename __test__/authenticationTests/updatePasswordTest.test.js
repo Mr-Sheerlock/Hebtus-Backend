@@ -2,8 +2,6 @@ const request = require('supertest');
 // const session = require('express-session');
 const dotenv = require('dotenv');
 const mongoose = require('mongoose');
-const { doesNotMatch } = require('assert');
-const User = require('../../models/userModel');
 const app = require('../../app');
 const createConfirmedUser = require('../testutils/createConfirmedUser');
 const loginConfirmedUser = require('../testutils/loginConfirmedUser');
@@ -15,15 +13,7 @@ const DBstring = process.env.TEST_DATABASE;
 
 beforeAll(async () => {
   // await User.deleteMany();
-  console.log('testDb is ', process.env.TEST_DATABASE);
-  await mongoose
-    .connect(DBstring, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    })
-    .then(() => {
-      console.log('TestDB is connected successfuly!');
-    });
+  await mongoose.connect(DBstring);
   // await mongoose.connection.collection('users').deleteMany({});
   await mongoose.connection.db.dropDatabase();
 });

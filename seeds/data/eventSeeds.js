@@ -21,7 +21,6 @@ module.exports.seedEvents = (userIDs) => {
       creatorID: userIDs[i % 5],
       draft: false,
       privacy: false,
-      fake: 1,
     };
     eventObjects.push(eventObject);
   }
@@ -51,7 +50,6 @@ module.exports.seedPastEvents = (userIDs) => {
       creatorID: userIDs[i % 5],
       draft: false,
       privacy: false,
-      fake: 1,
     };
     eventObjects.push(eventObject);
   }
@@ -82,7 +80,6 @@ module.exports.seedFutureEvents = (userIDs) => {
       creatorID: userIDs[i % 5],
       draft: false,
       privacy: false,
-      fake: 1,
     };
     eventObjects.push(eventObject);
   }
@@ -116,7 +113,6 @@ module.exports.seedAwayEvents = (userIDs) => {
       creatorID: userIDs[i % 5],
       draft: false,
       privacy: false,
-      fake: 1,
     };
     eventObjects.push(eventObject);
   }

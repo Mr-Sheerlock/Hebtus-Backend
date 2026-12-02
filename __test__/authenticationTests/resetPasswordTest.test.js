@@ -13,15 +13,11 @@ const PasswordReset = require('../../models/passwordResetModel');
 dotenv.config({ path: './config.env' });
 describe('resetPassword', () => {
   let user;
-  let passwordResetDoc;
   const resetToken = crypto.randomBytes(32).toString('hex');
   const resetToken2 = crypto.randomBytes(32).toString('hex');
 
   beforeAll(async () => {
-    await mongoose.connect(process.env.TEST_DATABASE, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    });
+    await mongoose.connect(process.env.TEST_DATABASE);
 
     // await User.deleteMany();
     // await PasswordReset.deleteMany();
@@ -36,7 +32,7 @@ describe('resetPassword', () => {
       password: '12345678',
     });
 
-    passwordResetDoc = await PasswordReset.create({
+    await PasswordReset.create({
       userID: user._id,
       passwordResetToken: crypto
         .createHash('sha256')

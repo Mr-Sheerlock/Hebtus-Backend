@@ -6,28 +6,28 @@ const catchAsync = require('../utils/catchAsync');
  * @module Controllers/notificationController
  */
 
-/** 
+/**
 @function
-@description Gets a notification of a logged in user then deletes it to be able to find the next notification in the next polling request
+@description Returns the logged in user's oldest notification and deletes it, so the next polling request gets the next one.
 @async
 @name getNotification
 @param {object} req - Express request object.
 @param {object} res - Express response object.
-@returns {object} - Returns the response object 
+@returns {object} - Returns the response object
 */
-exports.getNotification = catchAsync(async (req, res, next) => {
-  //check on 2 things for ticket availability: 1. time 2. capacity
-  const notification = await Notification.findOne({ attendeeID: req.user._id });
+exports.getNotification = catchAsync(async (req, res) => {
+  const notification = await Notification.findOneAndDelete(
+    { attendeeID: req.user._id },
+    { sort: { _id: 1 } }
+  );
   if (!notification) {
     return res
       .status(404)
       .json({ status: 'fail', message: 'No notifications currently' });
   }
+
   res.status(200).json({
     status: 'success',
-    data: {
-      notification: notification,
-    },
+    data: { notification },
   });
-  await Notification.deleteOne({ attendeeID: req.user._id });
 });

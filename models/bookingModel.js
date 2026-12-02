@@ -1,4 +1,3 @@
-4; /* eslint-disable no-unused-vars */
 const mongoose = require('mongoose');
 const validator = require('validator');
 const nameSchema = require('./shared/nameModel');
@@ -7,66 +6,50 @@ const Event = require('./eventModel');
 const AppError = require('../utils/appError');
 
 const bookingsSchema = new mongoose.Schema({
-  // Attendee Name
+  // Attendee name
   name: nameSchema,
-  // Name Prefix
   prefix: {
     type: String,
     trim: true,
     enum: {
-      // Prefix values that user can choose from
       values: ['Mr', 'Ms', 'Miss', 'Mrs'],
       message: '{VALUE} is not supported as a prefix',
     },
   },
-  //Gender Type
   gender: {
     type: String,
     trim: true,
     required: [true, 'Gender type is required'],
     enum: {
-      // Gender values that user can choose from
       values: ['Male', 'Female'],
       message: '{VALUE} is not supported as a gender ',
     },
   },
   phoneNumber: {
-    //Attendee phone number
     type: String,
     required: [true, 'Please provide your phone number'],
     validate: {
-      validator: function (val) {
-        // Validating the phone number to make sure  that it has exact 11 digits.
-
-        return val.toString().length === 11;
-      },
-      message: (val) => `Phone number has  to be 11 digits only `,
+      validator: (val) => val.toString().length === 11,
+      message: 'Phone number has to be 11 digits only',
     },
   },
   guestEmail: {
-    // Attendee Email address
     type: String,
     trim: true,
     required: [true, 'Please enter your email address'],
     validate: [validator.isEmail, 'Provided Email address is not valid '],
   },
-
   homeAdress: String,
-
   shippingAdress: String,
-
+  // Price of a single ticket in this booking (after any promo code)
   price: {
-    // The event ticket price
     type: Number,
     required: [true, 'Booking must have a price'],
     min: 0,
   },
-
   purchasedOn: {
-    //Date of the Booking
     type: Date,
-    default: Date.now(),
-
+    default: Date.now,
     validate: [validator.isDate, 'Must be right date format.'],
   },
   quantity: {
@@ -75,50 +58,46 @@ const bookingsSchema = new mongoose.Schema({
     default: 1,
     min: [1, 'Cannot have quantity less than 1'],
   },
+  // The attendee, or the creator when the booking was made through add-attendee
   userID: {
-    // Refrence ID that refers to the attendee or creator in case of addAttendee
     type: mongoose.Schema.ObjectId,
     ref: 'User',
-    required: [true, 'The booked seat  must belong to user ID'],
-    // the booking might not belong to a user regisetered in the system.
+    required: [true, 'The booked seat must belong to user ID'],
   },
-
   ticketID: {
-    // Refrence ID that refers to the ticket type which it belongs to
     type: mongoose.Schema.ObjectId,
     ref: 'Ticket',
-    required: [true, 'The booked seat  must belong to a ticket'],
+    required: [true, 'The booked seat must belong to a ticket'],
   },
-
   eventID: {
-    // Refrence ID that refers to the event
     type: mongoose.Schema.ObjectId,
     ref: 'Event',
-    required: [true, 'The booked ticket  must belong to an event'],
+    required: [true, 'The booked ticket must belong to an event'],
   },
 });
 
-//automatically adds 1 to currentReservations in its respective ticket
-bookingsSchema.pre('save', async function (next) {
-  // I have altered to find/save  to run capacity validatios
-  const updatedTicket = await Ticket.findById(this.ticketID);
-  updatedTicket.currentReservations += this.quantity;
-  if (updatedTicket.currentReservations > updatedTicket.capacity) {
-    return next(
-      new AppError(
-        'Current reservation count exceedes the ticket capacity',
-        404
-      )
+// Reserves the seats on the ticket and counts them as sold on the event.
+// Uses find/save (rather than an atomic update) so the ticket's capacity rules are checked.
+bookingsSchema.pre('save', async function () {
+  if (!this.isNew) return;
+
+  const ticket = await Ticket.findById(this.ticketID);
+  if (!ticket) throw new AppError('This ticket type is not available', 404);
+
+  ticket.currentReservations += this.quantity;
+  if (ticket.currentReservations > ticket.capacity) {
+    throw new AppError(
+      'Current reservation count exceeds the ticket capacity',
+      404
     );
   }
-  await updatedTicket.save({ validateBeforeSave: false });
-  await Event.findOneAndUpdate(
+  await ticket.save({ validateBeforeSave: false });
+  await Event.updateOne(
     { _id: this.eventID },
     { $inc: { ticketsSold: this.quantity } }
   );
 });
 
-//All find querries
 bookingsSchema.pre(/^find/, function (next) {
   this.select({
     __v: 0,

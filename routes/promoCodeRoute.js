@@ -1,21 +1,19 @@
+/** Express router providing promo code related routes
+ * @module Routers/promoCodeRouter
+ * @requires express
+ */
 const express = require('express');
 const authController = require('../controllers/authenticationController');
 const promoCodeController = require('../controllers/promoCodeController');
 
 const router = express.Router();
 
-/** Express router providing user related routes
- * @module Routers/promoCodeRouter
- * @requires express
- */
-
-//Restrict to creators
 router.use(authController.protect);
-router.route('/').post(promoCodeController.createPromoCode);
 
+router.post('/', promoCodeController.createPromoCode);
 router.post(
   '/csv',
-  promoCodeController.uploadCSV.single('csvFile'), //name of field that will be expected from client
+  promoCodeController.uploadCSV.single('csvFile'), // name of the file field expected from the client
   promoCodeController.createPromoCodeCSV
 );
 

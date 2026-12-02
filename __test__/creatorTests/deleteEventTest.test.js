@@ -1,33 +1,23 @@
 const request = require('supertest');
 const dotenv = require('dotenv');
 const mongoose = require('mongoose');
-const User = require('../../models/userModel');
 const app = require('../../app');
 const Event = require('../../models/eventModel');
 const Ticket = require('../../models/ticketModel');
 const Booking = require('../../models/bookingModel');
 const loginConfirmedUser = require('../testutils/loginConfirmedUser');
 const createConfirmedUser = require('../testutils/createConfirmedUser');
-const testEventSeeder = require('../testutils/testeventSeeds');
+
 dotenv.config({ path: './config.env' });
 
 const DBstring = process.env.TEST_DATABASE;
 let user;
-let user1id = '';
 let jwtToken;
 let testEvent;
 
 beforeAll(async () => {
   // await User.deleteMany();
-  console.log('testDb is ', process.env.TEST_DATABASE);
-  await mongoose
-    .connect(DBstring, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    })
-    .then(() => {
-      console.log('TestDB is connected successfuly!');
-    });
+  await mongoose.connect(DBstring);
   await mongoose.connection.db.dropDatabase();
   user = await createConfirmedUser.createTestUser();
   jwtToken = await loginConfirmedUser.loginUser();
@@ -66,7 +56,7 @@ beforeAll(async () => {
 });
 
 test('Check Delete Event Works Correctly', async () => {
-  const res = await request(app)
+  await request(app)
     .delete(`/api/v1/creators/events/${testEvent._id}`)
     .set('authorization', `Bearer ${jwtToken}`)
     .send();

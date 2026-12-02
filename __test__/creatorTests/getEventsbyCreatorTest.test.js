@@ -1,13 +1,13 @@
 const request = require('supertest');
 const dotenv = require('dotenv');
 const mongoose = require('mongoose');
-const User = require('../../models/userModel');
 const app = require('../../app');
 const Event = require('../../models/eventModel');
 const Ticket = require('../../models/ticketModel');
 const loginConfirmedUser = require('../testutils/loginConfirmedUser');
 const createConfirmedUser = require('../testutils/createConfirmedUser');
 const testEventSeeder = require('../testutils/testeventSeeds');
+
 dotenv.config({ path: './config.env' });
 
 const DBstring = process.env.TEST_DATABASE;
@@ -17,15 +17,7 @@ let jwtToken2;
 
 beforeAll(async () => {
   // await User.deleteMany();
-  console.log('testDb is ', process.env.TEST_DATABASE);
-  await mongoose
-    .connect(DBstring, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    })
-    .then(() => {
-      console.log('TestDB is connected successfuly!');
-    });
+  await mongoose.connect(DBstring);
   await mongoose.connection.db.dropDatabase();
   user = await createConfirmedUser.createTestUser();
   jwtToken = await loginConfirmedUser.loginUser();
@@ -67,10 +59,10 @@ test('Check Getting all events in past works correctly', async () => {
     .set('authorization', `Bearer ${jwtToken}`)
     .send();
   expect(res.body.data.events.length).toEqual(10);
-  for (const event of res.body.data.events) {
+  res.body.data.events.forEach((event) => {
     const eventEndDate = Date.parse(event.endDate);
     expect(eventEndDate).toBeLessThan(Date.now());
-  }
+  });
 });
 
 test('Check Getting all events in future works correctly', async () => {
@@ -79,10 +71,10 @@ test('Check Getting all events in future works correctly', async () => {
     .set('authorization', `Bearer ${jwtToken}`)
     .send();
   expect(res.body.data.events.length).toEqual(10);
-  for (const event of res.body.data.events) {
+  res.body.data.events.forEach((event) => {
     const eventStartDate = Date.parse(event.startDate);
     expect(eventStartDate).toBeGreaterThan(Date.now());
-  }
+  });
 });
 
 test('Check that all of them are unavailable because there are no tickets associated', async () => {
@@ -91,9 +83,9 @@ test('Check that all of them are unavailable because there are no tickets associ
     .set('authorization', `Bearer ${jwtToken}`)
     .send();
   expect(res.body.data.events.length).toEqual(20);
-  for (const event of res.body.data.events) {
+  res.body.data.events.forEach((event) => {
     expect(event.ticketsAvailable).toEqual('0');
-  }
+  });
 });
 
 test('Check that avaialableTickets functionality works', async () => {
@@ -125,9 +117,9 @@ test('Check that avaialableTickets functionality works', async () => {
     .send();
 
   expect(res.body.data.events.length).toEqual(1);
-  for (const event of res.body.data.events) {
+  res.body.data.events.forEach((event) => {
     expect(event.ticketsAvailable).toEqual('1');
-  }
+  });
 });
 
 afterAll(async () => {

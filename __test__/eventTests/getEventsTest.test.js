@@ -7,7 +7,6 @@ const User = require('../../models/userModel');
 const Event = require('../../models/eventModel');
 // const seeder = require('../../seeds/seeder');
 const app = require('../../app');
-const { doesNotMatch } = require('assert');
 // const app = require('../../utils/config/config.env');
 const testEventSeeder = require('../testutils/testeventSeeds');
 
@@ -18,15 +17,7 @@ let userID = '';
 
 beforeAll(async () => {
   // await User.deleteMany();
-  console.log('testDb is ', process.env.TEST_DATABASE);
-  await mongoose
-    .connect(DBstring, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    })
-    .then(() => {
-      console.log('TestDB is connected successfuly!');
-    });
+  await mongoose.connect(DBstring);
   // await mongoose.connection.collection('users').deleteMany({});
   const user = await User.create({
     name: {
@@ -53,7 +44,6 @@ test('Check GeoQuery Works Correctly: Events Out of range  ', async () => {
   await Event.create(testEvents);
   const res = await request(app).get('/api/v1/events').send().expect(200);
   expect(res.body.data.events.length).toEqual(0);
-  console.log('res', res.body);
 
   await User.deleteMany();
   await Event.deleteMany();
@@ -69,7 +59,6 @@ test('Check StartDate Works Correctly: Events Not Within  Date  ', async () => {
     .send()
     .expect(200);
   expect(res.body.data.events.length).toEqual(0);
-  console.log('res', res.body);
 
   await User.deleteMany();
   await Event.deleteMany();
@@ -91,7 +80,6 @@ test('Check StartDate Works Correctly: Events Within  Date  ', async () => {
     .send()
     .expect(200);
   expect(res.body.data.events.length).toEqual(10);
-  console.log('res', res.body);
   await Event.deleteMany();
 });
 
@@ -114,7 +102,6 @@ test('Check Location Querying Works Correctly  ', async () => {
     .send()
     .expect(200);
   expect(res.body.data.events.length).toEqual(1);
-  console.log('res', res.body);
 });
 
 afterAll(async () => {

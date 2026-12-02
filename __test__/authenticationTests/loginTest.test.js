@@ -4,7 +4,6 @@ const dotenv = require('dotenv');
 const mongoose = require('mongoose');
 const User = require('../../models/userModel');
 const app = require('../../app');
-const { doesNotMatch } = require('assert');
 // const app = require('../../utils/config/config.env');
 
 dotenv.config({ path: './config.env' });
@@ -13,18 +12,10 @@ const DBstring = process.env.TEST_DATABASE;
 
 beforeAll(async () => {
   // await User.deleteMany();
-  console.log('testDb is ', process.env.TEST_DATABASE);
-  await mongoose
-    .connect(DBstring, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    })
-    .then(() => {
-      console.log('TestDB is connected successfuly!');
-    });
+  await mongoose.connect(DBstring);
   // await mongoose.connection.collection('users').deleteMany({});
   await mongoose.connection.db.dropDatabase();
-  const user = await User.create({
+  await User.create({
     name: {
       firstName: 'yasmina',
       lastName: 'hashem',

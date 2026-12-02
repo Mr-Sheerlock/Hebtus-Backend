@@ -1,16 +1,18 @@
-const crypto = require('crypto');
 const mongoose = require('mongoose');
 const validator = require('validator');
 const locationSchema = require('./shared/locationModel');
+const hashToken = require('../utils/hashToken');
+
+const DEFAULT_COORDINATES = [31.2107164, 30.0246686]; // [longitude, latitude]
 
 const eventSchema = new mongoose.Schema({
-  ////////////////////////////****Basic info****/////////////////////
+  // ---------------------------- Basic info ----------------------------
   name: {
     type: String,
     required: [true, 'An event must have a name.'],
     trim: true,
-    maxlength: [40, 'An event name must must be at most 40 characters'],
-    minlength: [1, 'An event name must must be at least 1 character'],
+    maxlength: [40, 'An event name must be at most 40 characters'],
+    minlength: [1, 'An event name must be at least 1 character'],
   },
   startDate: {
     type: Date,
@@ -26,13 +28,8 @@ const eventSchema = new mongoose.Schema({
     type: String,
     default: '',
     validate: [
-      //wrapper for making it not required
-      (val) => {
-        if (val.length !== 0) validator.isURL(val);
-        else {
-          return 1;
-        }
-      },
+      // An empty string means "no image"
+      (val) => val.length === 0 || validator.isURL(val),
       'The image URL must be valid.',
     ],
   },
@@ -43,10 +40,7 @@ const eventSchema = new mongoose.Schema({
     type: String,
     required: true,
     maxlength: [100, 'A location name must have no more than 100 characters'],
-    minlength: [
-      1,
-      'A location name must have less or equal than 10 characters',
-    ],
+    minlength: [1, 'A location name must have at least 1 character'],
     default: 'Faculty of Engineering, Cairo University',
   },
   category: {
@@ -57,39 +51,21 @@ const eventSchema = new mongoose.Schema({
     },
     required: [true, 'An event must have a category.'],
   },
-  //////////////////////end of Basic Info/////////////////////////
+  // ------------------------- End of basic info -------------------------
   description: {
     type: String,
     trim: true,
-    minlength: [1, 'An event description must must be at least 1 character'],
-    maxlength: [
-      400,
-      'An event description must must be at most 400 characters',
+    maxlength: [400, 'An event description must be at most 400 characters'],
+  },
+  tags: {
+    type: [
+      {
+        type: String,
+        trim: true,
+        maxlength: [79, 'A tag must be at most 79 characters'],
+      },
     ],
-  },
-  tags: {
-    type: [String],
     default: [],
-    validator: function (array) {
-      return array.every(
-        (v) => typeof v === 'string' && v.length > 0 && v.length < 80
-      );
-    },
-    required: [true, 'An event must have a category.'],
-  },
-  description: {
-    type: String,
-    trim: true,
-    maxlength: 400,
-  },
-  tags: {
-    type: [String],
-    default: [],
-    validator: function (array) {
-      return array.every(
-        (v) => typeof v === 'string' && v.length > 0 && v.length < 80
-      );
-    },
   },
   online: {
     type: Boolean,
@@ -103,6 +79,7 @@ const eventSchema = new mongoose.Schema({
     type: Date,
     validate: [validator.isDate, 'Must be right date format.'],
   },
+  // Stored as a SHA-256 hash (see the pre-save hook below)
   password: {
     type: String,
     minlength: 8,
@@ -121,19 +98,46 @@ const eventSchema = new mongoose.Schema({
   creatorID: {
     type: mongoose.Schema.ObjectId,
     ref: 'User',
-    // required: true,
   },
 });
 eventSchema.index({ location: '2dsphere' });
 
+/**
+ * Hashes a plain-text event password the same way it is stored.
+ * @param {string} password
+ * @returns {string}
+ */
+eventSchema.statics.hashPassword = hashToken;
+
+/**
+ * Makes private events public once their goPublicDate has passed.
+ * @returns {Promise<object>} The update result.
+ */
+eventSchema.statics.makeDuePrivateEventsPublic = function () {
+  return this.updateMany(
+    { privacy: true, goPublicDate: { $lte: Date.now() } },
+    { privacy: false }
+  );
+};
+
+/**
+ * Whether the given user created this event.
+ * @param {object} user - A user document (or anything with an `_id`).
+ * @returns {boolean}
+ */
+eventSchema.methods.isCreatedBy = function (user) {
+  return Boolean(this.creatorID && user && this.creatorID.equals(user._id));
+};
+
 eventSchema.pre('save', function (next) {
   if (this.isNew && !this.location) {
-    this.location = {
-      coordinates: [31.2107164, 30.0246686],
-    };
+    this.location = { coordinates: DEFAULT_COORDINATES };
   }
-
-  return next();
+  // Only hash a newly set password, otherwise every save would re-hash the stored hash
+  if (this.isModified('password') && this.password) {
+    this.password = hashToken(this.password);
+  }
+  next();
 });
 
 eventSchema.pre(/^find/, function (next) {
@@ -142,17 +146,6 @@ eventSchema.pre(/^find/, function (next) {
     'location.type': 0,
     'location._id': 0,
   });
-  next();
-});
-
-eventSchema.pre('save', async function (next) {
-  // Hash the password with cost of 12
-  if (this.password) {
-    this.password = await crypto
-      .createHash('sha256')
-      .update(this.password)
-      .digest('hex');
-  }
   next();
 });
 

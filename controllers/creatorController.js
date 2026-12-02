@@ -1,13 +1,11 @@
-/* eslint-disable no-restricted-syntax */
 const Event = require('../models/eventModel');
-const auth = require('./authenticationController');
-const User = require('../models/userModel');
-const catchAsync = require('../utils/catchAsync');
 const Ticket = require('../models/ticketModel');
 const Booking = require('../models/bookingModel');
-const { constants } = require('crypto');
 const PromoCode = require('../models/promoCodeModel');
-const eventController = require('./eventController');
+const catchAsync = require('../utils/catchAsync');
+const getPagination = require('../utils/pagination');
+const { sendCsv } = require('../utils/csv');
+
 /**
  * The Controller responsible for handling requests made by Creator to Manipulate Tickets and Events
  * @module Controllers/creatorController
@@ -15,278 +13,211 @@ const eventController = require('./eventController');
 
 /**
  * @function
- * @description - Attaches if the event is sold or not and the total price of the event to the event object
- * @param {Arr} eventsData  -Events array
- * @returns {Arr} -Returns the modified events array
+ * @description - Adds to each event whether it still has tickets on sale (`ticketsAvailable`: '1' or '0')
+ * and the total revenue of its bookings (`totalprice`).
+ * @param {object[]} events - Event documents.
+ * @returns {Promise<object[]>} Plain event objects with the extra fields.
  */
-const getSoldandAvailable = async (eventsdData) => {
-  const newEventData = [];
-  for (const event of eventsdData) {
-    //returns [ { _id: null, ticketsAvailable: 20 } ]
-    const temp = JSON.stringify(event);
-    const newevent = JSON.parse(temp);
-    // eslint-disable-next-line no-await-in-loop
-    const ticket = await Ticket.find({
-      eventID: event._id,
-      sellingEndTime: { $gt: Date.now() },
-      // $and: [
-      //   {
-      //     sellingStartTime: { $lte: Date.now() },
-      //     sellingEndTime: { $gt: Date.now() },
-      //   },
-      // ],
-      $expr: { $lt: ['$currentReservations', '$capacity'] },
-    });
-    // reutrns [ { _id: null, totalprice: 200 } ]
-    // eslint-disable-next-line no-await-in-loop
-    const bookingQuery = await Booking.aggregate([
-      { $match: { eventID: event._id } },
+const addSalesSummary = async (events) => {
+  const eventIDs = events.map((event) => event._id);
+  const [eventsWithAvailableTickets, revenues] = await Promise.all([
+    Ticket.aggregate([
       {
-        $group: {
-          _id: null,
-          totalprice: { $sum: '$price' },
+        $match: {
+          eventID: { $in: eventIDs },
+          sellingEndTime: { $gt: new Date() },
+          $expr: { $lt: ['$currentReservations', '$capacity'] },
         },
       },
-    ]);
-    // newevent.ticketsAvailable =
-    //   ticketQuery.length > 0 ? ticketQuery[0].ticketsAvailable : 0;
-    if (ticket.length > 0) {
-      newevent.ticketsAvailable = '1';
-    } else {
-      newevent.ticketsAvailable = '0';
-    }
-    if (bookingQuery.length > 0) {
-      newevent.totalprice = bookingQuery[0].totalprice;
-    } else {
-      newevent.totalprice = 0;
-    }
+      { $group: { _id: '$eventID' } },
+    ]),
+    Booking.aggregate([
+      { $match: { eventID: { $in: eventIDs } } },
+      {
+        $group: {
+          _id: '$eventID',
+          totalprice: { $sum: { $multiply: ['$price', '$quantity'] } },
+        },
+      },
+    ]),
+  ]);
 
-    newEventData.push(newevent);
-  }
+  const available = new Set(
+    eventsWithAvailableTickets.map(({ _id }) => _id.toString())
+  );
+  const revenueByEvent = new Map(
+    revenues.map(({ _id, totalprice }) => [_id.toString(), totalprice])
+  );
 
-  return newEventData;
+  return events.map((event) => ({
+    ...event.toObject(),
+    ticketsAvailable: available.has(event.id) ? '1' : '0',
+    totalprice: revenueByEvent.get(event.id) || 0,
+  }));
+};
+
+/**
+ * Sends all the creator's events as a CSV file.
+ * @param {object} req
+ * @param {object} res
+ */
+const sendEventsCsv = async (req, res) => {
+  const events = await Event.find({ creatorID: req.user._id })
+    .select(['-creatorID'])
+    .sort({ startDate: 1 });
+
+  const capacities = await Ticket.aggregate([
+    { $match: { eventID: { $in: events.map((event) => event._id) } } },
+    { $group: { _id: '$eventID', capacity: { $sum: '$capacity' } } },
+  ]);
+  const capacityByEvent = new Map(
+    capacities.map(({ _id, capacity }) => [_id.toString(), capacity])
+  );
+
+  const headers = [
+    'Event',
+    'Date',
+    'Status',
+    'Tickets Sold',
+    'Tickets Available',
+  ];
+  const rows = events.map((event) => {
+    const capacity = capacityByEvent.get(event.id);
+    return [
+      event.name,
+      event.startDate,
+      event.draft ? 'draft' : 'live',
+      event.ticketsSold,
+      capacity === undefined ? '0' : capacity - event.ticketsSold,
+    ];
+  });
+
+  return sendCsv(res, 'YourEvents.csv', headers, rows);
 };
 
 /**
  * @function
- * @description - Returns Events by Creator  in the Manage Events. The Request has implementes Pagination and can accept CSV that exports events in form of CSV.
+ * @description - Returns the creator's events for Manage Events, paginated and optionally filtered by `?time=past|future`.
+ * With `?csv=true` all events are exported as CSV instead.
  * @param {object} req  -The request object
  * @param {object} res  -The response object
- * @param {object} next -The next object for express middleware
  * @returns {object} - Returns the response object
  */
-exports.getEvents = catchAsync(async (req, res, next) => {
-  eventController.makeprivateEventsPublic();
-  //Pagination Setup
-  const page = req.query.page * 1 || 1;
-  const limit = req.query.limit * 1 || 20;
-  const skip = (page - 1) * limit;
+exports.getEvents = catchAsync(async (req, res) => {
+  await Event.makeDuePrivateEventsPublic();
 
-  if (req.query.csv === 'true') {
-    //Get all events without pagination
-    //for testing
+  if (req.query.csv === 'true') return sendEventsCsv(req, res);
 
-    const eventsData = await Event.find({ creatorID: req.user._id })
-      .select(['-creatorID'])
-      .sort({ startDate: 1 });
-    // write csv headers
-    let csvData = [
-      'Event',
-      'Date',
-      'Status',
-      'Tickets Sold',
-      'Tickets Available',
-    ].join(',');
-    csvData += '\n';
+  const { skip, limit } = getPagination(req.query, 20);
+  const filter = { creatorID: req.user._id };
+  if (req.query.time === 'past') filter.endDate = { $lt: Date.now() };
+  else if (req.query.time === 'future') filter.startDate = { $gt: Date.now() };
 
-    //loop on each event
-    // eslint-disable-next-line no-restricted-syntax
-    for (const event of eventsData) {
-      // eslint-disable-next-line no-await-in-loop
-      const ticketQuery = await Ticket.aggregate([
-        { $match: { eventID: event._id } },
-        {
-          $group: {
-            _id: null,
-            ticketsAvailable: { $sum: '$capacity' },
-          },
-        },
-      ]);
-      const ticketsAvilableData =
-        ticketQuery.length === 0
-          ? '0'
-          : ticketQuery[0].ticketsAvailable - event.ticketsSold;
+  const events = await Event.find(filter)
+    .select(['-creatorID'])
+    .skip(skip)
+    .limit(limit)
+    .sort({ startDate: 1 });
 
-      const newData = [
-        event.name,
-        event.startDate,
-        !event.draft ? 'draft' : 'live',
-        event.ticketsSold,
-        ticketsAvilableData,
-      ].join(',');
-      // console.log(newData);
-      csvData += newData;
-      csvData += '\n';
-    }
-
-    return res
-      .set({
-        'Content-Type': 'text/csv',
-        'Content-Disposition': `attachment; filename="YourEvents.csv"`,
-      })
-      .status(200)
-      .send(csvData);
-  }
-  let eventsData;
-  if (req.query.time === 'past') {
-    eventsData = await Event.find({
-      creatorID: req.user._id,
-      endDate: { $lt: Date.now() },
-    })
-      .select(['-creatorID'])
-      .skip(skip)
-      .limit(limit)
-      .sort({ startDate: 1 });
-  } else if (req.query.time === 'future') {
-    eventsData = await Event.find({
-      creatorID: req.user._id,
-      startDate: { $gt: Date.now() },
-    })
-      .select(['-creatorID'])
-      .skip(skip)
-      .limit(limit)
-      .sort({ startDate: 1 });
-  } else {
-    eventsData = await Event.find({ creatorID: req.user._id })
-      .select(['-creatorID'])
-      .skip(skip)
-      .limit(limit)
-      .sort({ startDate: 1 });
-  }
-  const newEventData = await getSoldandAvailable(eventsData);
   return res.status(200).json({
     status: 'success',
-    data: { events: newEventData },
+    data: { events: await addSalesSummary(events) },
   });
 });
 
 /**
- * @description -Returns one event by its id form the creators events
+ * @description -Returns one of the creator's events by its id.
  * @param {object} req -the request object
  * @param {object} res -the response object
- * @param {object} next -the next object for express middleware
  * @returns {object} -returns the res object
  */
-exports.getEvent = catchAsync(async (req, res, next) => {
-  eventController.makeprivateEventsPublic();
-  //console.log(req.user);
-  const event = await Event.findOne({ _id: req.params.id });
+exports.getEvent = catchAsync(async (req, res) => {
+  await Event.makeDuePrivateEventsPublic();
+
+  const event = await Event.findById(req.params.id);
   if (!event) {
-    res.status(404).json({
+    return res.status(404).json({
       status: 'fail',
       message: 'No event found with this id ',
     });
-  } else if (!event.creatorID.equals(req.user._id)) {
-    res.status(404).json({
+  }
+  if (!event.isCreatedBy(req.user)) {
+    return res.status(404).json({
       status: 'fail',
       message: 'You cannot access events that are not yours ',
     });
-  } else {
-    res.status(200).json({
-      status: 'success',
-      data: event,
-    });
   }
-  next();
+
+  res.status(200).json({
+    status: 'success',
+    data: event,
+  });
 });
 
 /**
  * @function
- * @description - Delete an Event and all its associated Tickets and Bookings. Accessible Only by Creator.
+ * @description - Delete an Event and all its associated Tickets, Bookings and Promo Codes. Accessible Only by Creator.
  * @param {object} req  -The request object
  * @param {object} res  -The response object
- * @param {object} next -The next object for express middleware
  * @returns {object} - Returns the response object
  */
-exports.deleteEvent = catchAsync(async (req, res, next) => {
-  // console.log(req.user);
-  const event = await Event.findOne({ _id: req.params.id });
+exports.deleteEvent = catchAsync(async (req, res) => {
+  const event = await Event.findById(req.params.id);
   if (!event) {
-    res.status(404).json({
+    return res.status(404).json({
       status: 'fail',
       message: 'No event found with this id ',
     });
-  } else if (!event.creatorID.equals(req.user._id)) {
-    res.status(401).json({
+  }
+  if (!event.isCreatedBy(req.user)) {
+    return res.status(401).json({
       status: 'fail',
       message: 'You cannot access events that are not yours ',
     });
-  } else {
-    //put delete logic here
-    //get bookings.. and delete them
-    //first get Tickets
-    const eventTickets = await Ticket.find({
-      eventID: req.params.id,
-    });
-
-    //take only the eventID's
-    const ticketIDs = eventTickets.map((ticket) => ticket._id);
-
-    // eslint-disable-next-line no-restricted-syntax
-    for (const currTicketID of ticketIDs) {
-      // eslint-disable-next-line no-await-in-loop
-      await Booking.deleteMany({ ticketID: currTicketID });
-    }
-
-    // get Tickets and delete them
-    await Ticket.deleteMany({ eventID: req.params.id });
-
-    await PromoCode.deleteMany({ eventID: req.params.id });
-    //finally delete the event
-    await Event.deleteOne({ _id: req.params.id });
-
-    res.status(200).json({
-      status: 'success',
-      message: 'Event deleted successfully',
-    });
   }
-  next();
+
+  const ticketIDs = await Ticket.distinct('_id', { eventID: req.params.id });
+  await Booking.deleteMany({ ticketID: { $in: ticketIDs } });
+  await Ticket.deleteMany({ eventID: req.params.id });
+  await PromoCode.deleteMany({ eventID: req.params.id });
+  await Event.deleteOne({ _id: req.params.id });
+
+  res.status(200).json({
+    status: 'success',
+    message: 'Event deleted successfully',
+  });
 });
 
 /**
  * @function
- * @description -called to get the event tickets by the event creator himself not just for display so we drop the timing limits and all , by giving the event id and checking the creator authority
+ * @description -Returns all of an event's tickets for its creator (paginated), without the on-sale time restrictions applied to attendees.
  * @param {object} req  -The request object
  * @param {object} res  -The response object
- * @param {object} next -The next object for express middleware
  * @returns {object} - Returns the response object
  */
-exports.getEventTicketsByCreator = catchAsync(async (req, res, next) => {
-  //const userID = req.user._id;
-  const page = req.query.page * 1 || 1;
-  const limit = req.query.limit * 1 || 10;
-  const skip = (page - 1) * limit;
-  const ticket = await Ticket.find({ eventID: req.params.id })
-    .skip(skip)
-    .limit(limit);
-  const event = await Event.findOne({ _id: req.params.id });
-  //commented till we figure out the user change of login id
+exports.getEventTicketsByCreator = catchAsync(async (req, res) => {
+  const { skip, limit } = getPagination(req.query, 10);
+
+  const event = await Event.findById(req.params.id);
   if (!event) {
     return res.status(404).json({
       status: 'fail',
       message: 'invalid event',
     });
   }
-  if (!event.creatorID.equals(req.user._id)) {
+  if (!event.isCreatedBy(req.user)) {
     return res.status(404).json({
       status: 'fail',
       message: 'this ticket event is not associated with this creator',
     });
   }
+
+  const tickets = await Ticket.find({ eventID: req.params.id })
+    .skip(skip)
+    .limit(limit);
+
   return res.status(200).json({
     status: 'success',
-    data: {
-      tickets: ticket,
-    },
+    data: { tickets },
   });
 });

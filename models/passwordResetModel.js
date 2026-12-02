@@ -1,5 +1,8 @@
 const mongoose = require('mongoose');
 const crypto = require('crypto');
+const hashToken = require('../utils/hashToken');
+
+const RESET_TOKEN_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 const passwordResetSchema = new mongoose.Schema({
   userID: {
@@ -12,56 +15,36 @@ const passwordResetSchema = new mongoose.Schema({
   passwordResetTokenExpiry: Date,
 });
 
-passwordResetSchema.pre('save', async function (next) {
-  await this.constructor.deleteMany({
-    passwordResetTokenExpiry: { $lt: Date.now() },
-  });
-  next();
+const deleteExpired = (model) =>
+  model.deleteMany({ passwordResetTokenExpiry: { $lt: Date.now() } });
+
+// `this` is the document here
+passwordResetSchema.pre('save', async function () {
+  await deleteExpired(this.constructor);
 });
 
-//All find querries
-passwordResetSchema.pre(/^find/, async function (next) {
-  this.select({
-    __v: 0,
-  });
-  await this.model.deleteMany({
-    passwordResetTokenExpiry: { $lt: Date.now() },
-  });
-
-  next();
+// `this` is the query here
+passwordResetSchema.pre(/^find/, async function () {
+  this.select({ __v: 0 });
+  await deleteExpired(this.model);
 });
+
 /**
- * Generates a random password reset token and saves it to the database for the user.
- *
+ * Generates a random password reset token and stores its hash for the user,
+ * replacing any previous token.
  * @function
  * @async
- * @memberof UserSchema.methods
- * @returns {Promise<string>} The generated password reset token.
- * @throws {Error} If there is an error saving the password reset token to the database.
+ * @param {ObjectId} userID
+ * @returns {Promise<string>} The plain token to send to the user.
  */
 passwordResetSchema.statics.createResetPasswordToken = async function (userID) {
-  // Generate a random token
   const passwordResetToken = crypto.randomBytes(32).toString('hex');
-  const passwordReset = await this.findOne({ userID: userID }); // Check if a password reset record already exists for this user
-  if (!passwordReset) {
-    // If no password reset record exists, create one
-    await this.create({
-      userID: userID,
-      passwordResetToken: crypto
-        .createHash('sha256')
-        .update(passwordResetToken)
-        .digest('hex'),
-      passwordResetTokenExpiry: Date.now() + 10 * 60 * 1000, //10 mins
-    });
-  } else {
-    // If a password reset record exists, update the existing record
-    passwordReset.passwordResetToken = crypto
-      .createHash('sha256')
-      .update(passwordResetToken)
-      .digest('hex');
-    passwordReset.passwordResetTokenExpiry = Date.now() + 10 * 60 * 1000; //10 mins
-    await passwordReset.save();
-  }
+
+  const passwordReset =
+    (await this.findOne({ userID })) || new this({ userID });
+  passwordReset.passwordResetToken = hashToken(passwordResetToken);
+  passwordReset.passwordResetTokenExpiry = Date.now() + RESET_TOKEN_TTL_MS;
+  await passwordReset.save();
 
   return passwordResetToken;
 };

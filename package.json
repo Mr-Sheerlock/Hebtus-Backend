@@ -1,34 +1,35 @@
 {
   "name": "hebtus-back-end",
   "version": "1.0.0",
-  "description": "Backend for Hebtus app, an eventbrite clone that mimicks some of its main functionalities.",
+  "description": "Backend for Hebtus app, an Eventbrite clone that mimics some of its main functionalities.",
   "main": "server.js",
   "directories": {
     "doc": "docs"
   },
+  "engines": {
+    "node": ">=14.20.1"
+  },
   "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "debug": "node --inspect server.js",
     "test": "jest --runInBand --detectOpenHandles",
-    "stest": "jest  ./__test__/promoCodesTests/createPromocodeTest.test.js",
-    "start": "nodemon server.js",
-    "deploy":"node server.js",
-    "generate-docs": "jsdoc ./ -r -c  jsdoc.json  --verbose",
-    "debug": "ndb server.js"
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "seed": "node seeds/seeder.js --import",
+    "seed:delete": "node seeds/seeder.js --delete",
+    "generate-docs": "jsdoc ./ -r -c jsdoc.json --verbose"
   },
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@faker-js/faker": "^7.6.0",
     "@sendgrid/mail": "^7.7.0",
     "bcryptjs": "^2.4.3",
-    "body-parser": "^1.20.2",
     "cloudinary": "^1.35.0",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
-    "crypto": "^1.0.1",
     "dotenv": "^16.0.3",
     "express": "^4.18.2",
-    "express-fileupload": "^1.4.0",
-    "fast-csv": "^4.3.6",
     "google-auth-library": "^8.7.0",
     "helmet": "^6.1.5",
     "jsonwebtoken": "^9.0.0",
@@ -38,28 +39,25 @@
     "nodemailer": "^6.9.1",
     "passport": "^0.6.0",
     "passport-facebook": "^3.0.0",
-    "passport-facebook-token": "^4.0.0",
     "passport-google-oauth20": "^2.0.0",
     "qrcode": "^1.5.3",
     "streamifier": "^0.1.1",
-    "stripe": "^11.14.0",
     "validator": "^13.9.0"
   },
   "devDependencies": {
     "@babel/core": "^7.21.3",
     "@babel/preset-env": "^7.20.2",
+    "@faker-js/faker": "^7.6.0",
     "babel-jest": "^29.5.0",
     "clean-jsdoc-theme": "^4.2.6",
     "eslint": "^8.35.0",
-    "eslint-config-airbnb": "^19.0.4",
+    "eslint-config-airbnb-base": "^15.0.0",
     "eslint-config-prettier": "^8.7.0",
     "eslint-plugin-import": "^2.27.5",
-    "eslint-plugin-jsx-a11y": "^6.7.1",
     "eslint-plugin-node": "^11.1.0",
     "eslint-plugin-prettier": "^4.2.1",
-    "eslint-plugin-react": "^7.32.2",
     "jest": "^29.5.0",
-    "jest-date": "^1.1.6",
+    "nodemon": "^2.0.22",
     "prettier": "^2.8.4",
     "supertest": "^6.3.3"
   }

@@ -1,4 +1,3 @@
-const User = require('../../models/userModel');
 const request = require('supertest');
 const app = require('../../app');
 
@@ -11,7 +10,7 @@ exports.loginUser = async () => {
       password: '123456789',
     })
     .expect(200);
-  let jwtToken = auxres.body.token;
+  const jwtToken = auxres.body.token;
   return jwtToken;
 };
 
@@ -23,6 +22,6 @@ exports.loginUser2 = async () => {
       password: '123456789',
     })
     .expect(200);
-  let jwtToken = auxres.body.token;
+  const jwtToken = auxres.body.token;
   return jwtToken;
 };

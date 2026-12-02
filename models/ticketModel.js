@@ -1,20 +1,21 @@
 const mongoose = require('mongoose');
 const validator = require('validator');
-const Event = require('./eventModel');
-const AppError = require('../utils/appError');
+
+const MAX_CAPACITY = 10000000;
+
+const isInFuture = (value) => new Date(value) > new Date();
 
 const ticketSchema = new mongoose.Schema({
   name: {
     type: String,
     required: [true, 'Please provide a ticket name'],
-    minlength: [1, 'Event Name can not be less than 1 character.'],
-    maxlength: [30, 'Event Name can not be more than 30 characters long.'],
+    minlength: [1, 'Ticket name can not be less than 1 character.'],
+    maxlength: [30, 'Ticket name can not be more than 30 characters long.'],
   },
   type: {
     type: String,
     required: [true, 'Please specify the ticket type'],
     enum: {
-      //ticket types on the site itself are not in vip or not no
       values: ['VIP', 'Regular'],
       message: '{VALUE} is not supported',
     },
@@ -26,8 +27,8 @@ const ticketSchema = new mongoose.Schema({
   },
   capacity: {
     type: Number,
-    required: [true, 'Please sepcify ticket capacity'],
-    max: [10000000, 'Maximum Conceivable capacity reached'],
+    required: [true, 'Please specify ticket capacity'],
+    max: [MAX_CAPACITY, 'Maximum Conceivable capacity reached'],
     min: [1, 'Minimum enumerable capacity should be greater than 0'],
     default: 1,
     validate: {
@@ -39,17 +40,14 @@ const ticketSchema = new mongoose.Schema({
   },
   sellingStartTime: {
     type: Date,
-    default: Date.now(),
-    required: [true, 'Please provide a selling start  date'],
+    required: [true, 'Please provide a selling start date'],
     validate: [
       {
         validator: validator.isDate,
         message: 'Date must be in the right date format.',
       },
       {
-        validator: function (value) {
-          return new Date(value) > new Date();
-        },
+        validator: isInFuture,
         message: 'Date must be in the future',
       },
       {
@@ -62,16 +60,14 @@ const ticketSchema = new mongoose.Schema({
   },
   sellingEndTime: {
     type: Date,
-    required: [true, 'Please provide a selling end  date'],
+    required: [true, 'Please provide a selling end date'],
     validate: [
       {
         validator: validator.isDate,
         message: 'Must be right date format.',
       },
       {
-        validator: function (value) {
-          return new Date(value) > new Date();
-        },
+        validator: isInFuture,
         message: 'Date must be in the future',
       },
       {
@@ -85,7 +81,7 @@ const ticketSchema = new mongoose.Schema({
   currentReservations: {
     type: Number,
     default: 0,
-    max: [10000000, 'Maximum Conceivable capacity reached'],
+    max: [MAX_CAPACITY, 'Maximum Conceivable capacity reached'],
     validate: {
       validator: function (val) {
         return val <= this.capacity;
@@ -100,7 +96,6 @@ const ticketSchema = new mongoose.Schema({
   },
 });
 
-// //All find querries
 ticketSchema.pre(/^find/, function (next) {
   this.select({
     __v: 0,

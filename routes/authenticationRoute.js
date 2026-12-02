@@ -64,13 +64,12 @@ router.post('/forgotpassword', authController.forgotPassword);
  * @param {callback} middleware - Express middleware.
  */
 router.patch('/resetpassword/', authController.resetPassword);
-//from here down add requests that are available after you are logged in only
-//remeber to add the berarer token to the authorization in postman
-router.use(authController.protect);
 
-//#endregion
+// The routes below require a logged in user (JWT as a Bearer token in the Authorization header).
+// `protect` is applied per route, not with router.use(): this router is mounted at /api/v1,
+// so a router-level middleware would also run for every other /api/v1 URL.
 
-router.get('/logout', authController.logout);
+router.get('/logout', authController.protect, authController.logout);
 
 /**
  * Route serving update Password form.
@@ -81,7 +80,10 @@ router.get('/logout', authController.logout);
  * @param {string} path - Express path
  * @param {callback} middleware - Express middleware.
  */
-router.patch('/updatepassword', authController.updatePassword);
-//from here down add whatever requests that are avialble to creators only
+router.patch(
+  '/updatepassword',
+  authController.protect,
+  authController.updatePassword
+);
 
 module.exports = router;

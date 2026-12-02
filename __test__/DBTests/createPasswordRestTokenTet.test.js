@@ -1,27 +1,17 @@
-const request = require('supertest');
 // const session = require('express-session');
 const dotenv = require('dotenv');
 const mongoose = require('mongoose');
 const crypto = require('crypto');
-const User = require('../../models/userModel');
 const PasswordReset = require('../../models/passwordResetModel');
 
 dotenv.config({ path: './config.env' });
 //const app = require('../../app');
-const { doesNotMatch } = require('assert');
+
 const DBstring = process.env.TEST_DATABASE;
 describe('createResetPasswordToken', () => {
   beforeAll(async () => {
     // await User.deleteMany();
-    console.log('testDb is ', process.env.TEST_DATABASE);
-    await mongoose
-      .connect(DBstring, {
-        useNewUrlParser: true,
-        useUnifiedTopology: true,
-      })
-      .then(() => {
-        console.log('TestDB is connected successfuly!');
-      });
+    await mongoose.connect(DBstring);
     await mongoose.connection.collection('passwordreset').deleteMany({});
     await mongoose.connection.collection('users').deleteMany({});
   });

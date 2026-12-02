@@ -4,27 +4,25 @@ const mongoose = require('mongoose');
 const User = require('../../models/userModel');
 const app = require('../../app');
 const Event = require('../../models/eventModel');
-const Ticket = require('../../models/ticketModel');
-const Booking = require('../../models/bookingModel');
 const loginConfirmedUser = require('../testutils/loginConfirmedUser');
 const createConfirmedUser = require('../testutils/createConfirmedUser');
 const PromoCode = require('../../models/promoCodeModel');
+
 dotenv.config({ path: './config.env' });
 
 const DBstring = process.env.TEST_DATABASE;
 
 // Define variables for the test objects
 let testEvent;
-var testUser;
-var jwtToken;
-var testEventID;
+let testUser;
+let jwtToken;
+let testEventID;
 beforeAll(async () => {
   // Connect to the test database
-  await mongoose.connect(DBstring, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  });
+  await mongoose.connect(DBstring);
   await mongoose.connection.db.dropDatabase();
+  // Dropping the database drops the unique (codeName, eventID) index too
+  await PromoCode.syncIndexes();
 
   testUser = await createConfirmedUser.createTestUser();
   jwtToken = await loginConfirmedUser.loginUser();
@@ -42,7 +40,7 @@ beforeAll(async () => {
   testEventID = testEvent._id;
 });
 test('check discount promocode created successfully', async () => {
-  const res = await request(app)
+  await request(app)
     .post('/api/v1/promocodes')
     .set('authorization', `Bearer ${jwtToken}`)
     .send({
@@ -66,11 +64,12 @@ test('check percentage promocode with same code for same event', async () => {
       limits: 10,
       discountOrPercentage: 0,
     })
-    .expect(500);
+    .expect(400);
+  expect(res.body.message).toMatch('Duplicate field value');
 });
 
 test('check percentage promocode with another code', async () => {
-  const res = await request(app)
+  await request(app)
     .post('/api/v1/promocodes')
     .set('authorization', `Bearer ${jwtToken}`)
     .send({

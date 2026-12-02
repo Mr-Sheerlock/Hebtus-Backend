@@ -1,11 +1,8 @@
 const request = require('supertest');
 const dotenv = require('dotenv');
 const mongoose = require('mongoose');
-const User = require('../../models/userModel');
 const app = require('../../app');
 const Event = require('../../models/eventModel');
-const Ticket = require('../../models/ticketModel');
-const Booking = require('../../models/bookingModel');
 const loginConfirmedUser = require('../testutils/loginConfirmedUser');
 const createConfirmedUser = require('../testutils/createConfirmedUser');
 
@@ -22,10 +19,7 @@ let testEvent3ID;
 
 beforeAll(async () => {
   // Connect to the test database
-  await mongoose.connect(DBstring, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  });
+  await mongoose.connect(DBstring);
   await mongoose.connection.db.dropDatabase();
   const testUser = await createConfirmedUser.createTestUser();
   testEvent1 = {
@@ -42,9 +36,9 @@ beforeAll(async () => {
   testEvent3 = { ...testEvent1, password: 123456789 };
   testEvent3.privacy = true;
 
-  await Event.create(testEvent1).then((doc) => (testEvent1ID = doc.id));
-  await Event.create(testEvent2).then((doc) => (testEvent2ID = doc.id));
-  await Event.create(testEvent3).then((doc) => (testEvent3ID = doc.id));
+  testEvent1ID = (await Event.create(testEvent1)).id;
+  testEvent2ID = (await Event.create(testEvent2)).id;
+  testEvent3ID = (await Event.create(testEvent3)).id;
 
   // Create a test event and save to the database
 });
@@ -52,7 +46,7 @@ beforeAll(async () => {
 test('Check get the event with the id', async () => {
   const jwtToken = await loginConfirmedUser.loginUser();
 
-  const res = await request(app)
+  await request(app)
     .get(`/api/v1/events/${testEvent1ID}`)
     .set('authorization', `Bearer ${jwtToken}`)
     .expect(200);
@@ -60,14 +54,14 @@ test('Check get the event with the id', async () => {
 
 test('Check get the event with the id by link ', async () => {
   const jwtToken = await loginConfirmedUser.loginUser();
-  const res = await request(app)
+  await request(app)
     .get(`/api/v1/events/${testEvent2ID}`)
     .set('authorization', `Bearer ${jwtToken}`)
     .expect(200);
 });
 test('Check get the event with the id and the event is private by link ', async () => {
   const jwtToken = await loginConfirmedUser.loginUser();
-  const res = await request(app)
+  await request(app)
     .get(`/api/v1/events/${testEvent2ID}`)
     .set('authorization', `Bearer ${jwtToken}`)
     .expect(200);

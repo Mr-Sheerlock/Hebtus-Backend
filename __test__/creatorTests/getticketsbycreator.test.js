@@ -8,20 +8,16 @@ const Ticket = require('../../models/ticketModel');
 const Booking = require('../../models/bookingModel');
 const loginConfirmedUser = require('../testutils/loginConfirmedUser');
 const createConfirmedUser = require('../testutils/createConfirmedUser');
+
 dotenv.config({ path: './config.env' });
 
 const DBstring = process.env.TEST_DATABASE;
 
-let testUser;
 let testEvent;
 
 beforeAll(async () => {
-  // Connect to the test database
-  await mongoose.connect(DBstring, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  });
-
+  await mongoose.connect(DBstring);
+  await mongoose.connection.db.dropDatabase();
 });
 /*
 console.log(testEvent._id);
@@ -46,7 +42,7 @@ test('Check valid event parameter', async () => {
     creatorID: testUser._id,
   });
   await testEvent.save();
-  const res = await request(app)
+  await request(app)
     .get(`/api/v1/creators/events/${testEvent._id}/tickets`)
     .set('authorization', `Bearer ${jwtToken}`)
     .expect(200);

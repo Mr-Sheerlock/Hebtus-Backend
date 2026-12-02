@@ -4,29 +4,22 @@ const mongoose = require('mongoose');
 const User = require('../../models/userModel');
 const app = require('../../app');
 const Event = require('../../models/eventModel');
-const Ticket = require('../../models/ticketModel');
-const Booking = require('../../models/bookingModel');
 const loginConfirmedUser = require('../testutils/loginConfirmedUser');
 const createConfirmedUser = require('../testutils/createConfirmedUser');
 const PromoCode = require('../../models/promoCodeModel');
-const { string } = require('yargs');
+
 dotenv.config({ path: './config.env' });
 
 const DBstring = process.env.TEST_DATABASE;
 
 // Define variables for the test objects
 let testEvent;
-var testUser;
-var jwtToken;
-var testEventID;
-var filePath;
-var promocodes;
+let testUser;
+let jwtToken;
+let testEventID;
 beforeAll(async () => {
   // Connect to the test database
-  await mongoose.connect(DBstring, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  });
+  await mongoose.connect(DBstring);
   await mongoose.connection.db.dropDatabase();
 
   testUser = await createConfirmedUser.createTestUser();
@@ -45,22 +38,21 @@ beforeAll(async () => {
   testEventID = testEvent._id;
 });
 test('check invalid csv file sent', async () => {
-  filePath = `${__dirname}/testFiles/invalidTest.csv`;
-  console.log(testEventID.toString());
-  const res = await request(app)
+  const filePath = `${__dirname}/testfiles/invalidTest.csv`;
+  await request(app)
     .post('/api/v1/promocodes/csv')
     .attach('csvFile', filePath)
     .set('authorization', `Bearer ${jwtToken}`)
     .field('eventID', testEventID.toString())
     .expect(400);
-  promocodes = await PromoCode.find();
+  const promocodes = await PromoCode.find();
   expect(promocodes.length).toBe(0);
 });
 
 test('check valid file ', async () => {
-  const filePath = `${__dirname}/testFiles/valid.csv`;
+  const filePath = `${__dirname}/testfiles/valid.csv`;
 
-  const res = await request(app)
+  await request(app)
     .post('/api/v1/promocodes/csv')
     .attach('csvFile', filePath)
     .field('eventID', testEventID.toString())

@@ -1,49 +1,35 @@
 const dotenv = require('dotenv');
+
 dotenv.config({ path: 'config.env' });
+
 const mongoose = require('mongoose');
-const { faker } = require('@faker-js/faker');
 
 process.on('uncaughtException', (err) => {
-  console.log('UNCAUGHT EXCEPTION! 💥 Shutting down...');
-  console.log(err.name, err.message);
+  console.error('UNCAUGHT EXCEPTION! 💥 Shutting down...');
+  console.error(err);
   process.exit(1);
 });
-const test = require('./__test__/testutils/createConfirmedUser');
+
+// Loaded after the environment variables, which some modules read at load time
 const app = require('./app');
-//Load config
-const Seeder = require('./seeds/seeder');
 
-//Database connection
+const isDevelopment = process.env.NODE_ENV === 'development';
+const DBstring = isDevelopment
+  ? process.env.DATABASE_LOCAL
+  : process.env.DATABASE_DEPLOY;
 
-const DBstring =
-  process.env.NODE_ENV === 'development'
-    ? process.env.DATABASE_LOCAL
-    : process.env.DATABASE_DEPLOY;
+console.log(`Connecting to the ${isDevelopment ? 'local' : 'deployed'} DB`);
+mongoose.connect(DBstring).then(() => {
+  console.log('DB is connected successfully!');
+});
 
-const DBcheck =
-  process.env.NODE_ENV === 'development' ? 'LOCAL DB' : 'DEPLOYED DB';
-console.log('connecting to ', DBcheck);
-
-// Seeder.Seed(DBstring);
-// Seeder.deleteSeeds(DBstring);
-
-mongoose
-  .connect(DBstring, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  })
-  .then(async () => {
-    console.log('DB is connected successfuly!');
-  });
-
-//Hosting the server
 const server = app.listen(process.env.PORT, () => {
   console.log(`App is running on port ${process.env.PORT}`);
 });
 
 process.on('unhandledRejection', (err) => {
-  console.log('UNHANDLED REJECTION! 💥 Shutting down...');
-  console.log(err.name, err.message);
+  console.error('UNHANDLED REJECTION! 💥 Shutting down...');
+  console.error(err);
 
   //shut down the server gracefully and then exit the process
   server.close(() => {

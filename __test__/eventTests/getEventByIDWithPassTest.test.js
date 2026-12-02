@@ -1,11 +1,8 @@
 const request = require('supertest');
 const dotenv = require('dotenv');
 const mongoose = require('mongoose');
-const User = require('../../models/userModel');
 const app = require('../../app');
 const Event = require('../../models/eventModel');
-const Ticket = require('../../models/ticketModel');
-const Booking = require('../../models/bookingModel');
 const loginConfirmedUser = require('../testutils/loginConfirmedUser');
 const createConfirmedUser = require('../testutils/createConfirmedUser');
 
@@ -19,10 +16,7 @@ let testEvent1ID;
 
 beforeAll(async () => {
   // Connect to the test database
-  await mongoose.connect(DBstring, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  });
+  await mongoose.connect(DBstring);
   const testUser = await createConfirmedUser.createTestUser();
   testEvent1 = {
     name: 'loleventxd',
@@ -35,14 +29,14 @@ beforeAll(async () => {
     password: password,
   };
 
-  await Event.create(testEvent1).then((doc) => (testEvent1ID = doc.id));
+  testEvent1ID = (await Event.create(testEvent1)).id;
 
   // Create a test event and save to the database
 });
 
 test('Check get the event with the id and the event is private with password ', async () => {
   const jwtToken = await loginConfirmedUser.loginUser();
-  const res = await request(app)
+  await request(app)
     .post(`/api/v1/events/${testEvent1ID}`)
     .set('authorization', `Bearer ${jwtToken}`)
     .send({ password: password })

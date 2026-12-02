@@ -1,35 +1,47 @@
-/** Express router providing user related routes
+/** Express router providing OAuth (Google / Facebook) routes
  * @module Routers/passportRouter
  * @requires express
  */
-const AppError = require('../utils/appError');
 const express = require('express');
 const passport = require('passport');
-const goolgePassportAuth = require('../passport/googlepassportAuth');
-const facebookPassportAuth = require('../passport/facebookpassportAuth');
+const fetch = require('node-fetch');
 const { OAuth2Client } = require('google-auth-library');
-//check that this works
-const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const googlePassportAuth = require('../passport/googlepassportAuth');
+const facebookPassportAuth = require('../passport/facebookpassportAuth');
 const User = require('../models/userModel');
 const authenticationController = require('../controllers/authenticationController');
 const catchAsync = require('../utils/catchAsync');
-const { promisify } = require('util');
-const jwt = require('jsonwebtoken');
-const fetch = require('node-fetch');
+const { randomPassword, splitDisplayName } = require('../utils/oauthUser');
 
-goolgePassportAuth.googleAuth(passport);
+const FACEBOOK_GRAPH_URL = 'https://graph.facebook.com';
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+googlePassportAuth.googleAuth(passport);
 facebookPassportAuth.facebookAuth(passport);
+
 /**
- * Express router to mount user related functions on.
+ * Express router to mount OAuth related functions on.
  * @type {object}
  * @const
  * @namespace PassportRouter
  */
 const router = express.Router();
 
-//Passport middleware
 router.use(passport.initialize());
-// app.use(passport.session());router.get('/login/facebook', passport.authenticate('facebook'));
+
+/**
+ * Redirects the web front end to its token page with a JWT for the user passport authenticated.
+ * @param {object} req
+ * @param {object} res
+ */
+const redirectWithToken = (req, res) => {
+  authenticationController.createToken(req.user, res);
+  res.redirect(
+    `${process.env.FRONTEND_URL}/google-facebook-token/${res.token}`
+  );
+};
+
+////////////////////////////// Web front end //////////////////////////////
 
 /**
  * Route serving Front End facebook authentication.
@@ -49,20 +61,9 @@ router.get(
   '/login/facebook/callback',
   passport.authenticate('facebook', {
     failureRedirect: '/login/facebook',
-    scope: ['profile', 'email'],
     session: false,
   }),
-  catchAsync(async (req, res, next) => {
-    //can get req.user here
-    authenticationController.createToken(req.user, res);
-
-    const tempjwttoken = res.token;
-    // https://hebtus.me/google-facebook-token/{token}
-    res.redirect(
-      `${process.env.FRONTEND_URL}/google-facebook-token/${tempjwttoken}`
-    );
-    // res.redirect(`${process.env.FRONTEND_URL}/login`);
-  })
+  redirectWithToken
 );
 
 /**
@@ -85,53 +86,57 @@ router.get(
 router.get(
   '/login/google/callback',
   passport.authenticate('google', { failureRedirect: '/', session: false }),
-  catchAsync(async (req, res, next) => {
-    //can get req.user here
-    authenticationController.createToken(req.user, res);
+  redirectWithToken
+);
 
-    const tempjwttoken = res.token;
-    // https://hebtus.me/google-facebook-token/{token}
-    res.redirect(
-      `${process.env.FRONTEND_URL}/google-facebook-token/${tempjwttoken}`
+/**
+ * Route serving Front End's Redirect Page: exchanges the JWT from the redirect URL for the user's data.
+ * @name post/login/googlefacebookverify/:token
+ * @function
+ * @memberof module:Routers/passportRouter
+ * @inner
+ * @param {string} path - Express path
+ * @param {callback} middleware - Express middleware.
+ */
+router.post(
+  '/login/googlefacebookverify/:token',
+  catchAsync(async (req, res) => {
+    const user = await authenticationController.getUserFromToken(
+      req.params.token
     );
-    // res.redirect(`${process.env.FRONTEND_URL}/login`);
+    authenticationController.createSendToken(user, 200, res);
   })
 );
 
-//for cross
+////////////////////////////// Cross platform //////////////////////////////
+
 /**
  * @function
- * @description - Called by Cross Platform to authenticate google sign in and sign up
+ * @description - Called by Cross Platform to authenticate google sign in and sign up with a Google ID token.
  * @param {object} req  -The request object
  * @param {object} res  -The response object
- * @param {object} next -The next object for express middleware
  * @returns {object} - Returns the response object
  */
-const AuthenticateGoogle = catchAsync(async (req, res, next) => {
-  console.log('accessed google auth post route');
+const authenticateGoogle = catchAsync(async (req, res) => {
   if (!req.body.tokenId) {
-    console.log('You must provide Google tokenId');
     return res.status(400).send('You must provide Google tokenId');
   }
-  const token = req.body.tokenId;
-  const ticket = await client.verifyIdToken({
-    idToken: token,
-    audience: process.env.GOOGEL_CLIENT_ID,
+
+  const ticket = await googleClient.verifyIdToken({
+    idToken: req.body.tokenId,
+    audience: process.env.GOOGLE_CLIENT_ID,
   });
   const { name, email, sub } = ticket.getPayload();
-  var user = await User.findOne({ email: email });
+
+  let user = await User.findOne({ email });
   if (!user) {
-    user = new User({
-      name: {
-        firstName: name.split(' ')[0],
-        lastName: name.split(' ')[1],
-      },
-      email: email,
+    user = await User.create({
+      name: splitDisplayName(name),
+      email,
       GoogleID: sub,
-      password: Math.random().toString().substr(2, 10),
-      accountConfirmation: 1,
+      password: randomPassword(),
+      accountConfirmation: true,
     });
-    await user.save();
   }
   authenticationController.createSendToken(user, 201, res);
 });
@@ -145,10 +150,37 @@ const AuthenticateGoogle = catchAsync(async (req, res, next) => {
  * @param {string} path - Express path
  * @param {callback} middleware - Express middleware.
  */
-router.post('/login/google', AuthenticateGoogle);
+router.post('/login/google', authenticateGoogle);
+
+/**
+ * Verifies a Facebook user access token with the Graph API and returns the profile it belongs to.
+ * The token must be valid and issued for this app.
+ * @param {string} userAccessToken
+ * @returns {Promise<object|null>} `{ id, email }`, or null if the token can't be trusted.
+ */
+const verifyFacebookToken = async (userAccessToken) => {
+  const appAccessToken = `${process.env.FACEBOOK_CLIENT_ID}|${process.env.FACEBOOK_CLIENT_SECRET}`;
+  const debugResponse = await fetch(
+    `${FACEBOOK_GRAPH_URL}/debug_token?input_token=${encodeURIComponent(
+      userAccessToken
+    )}&access_token=${encodeURIComponent(appAccessToken)}`
+  );
+  const { data } = await debugResponse.json();
+  if (!data || !data.is_valid || data.app_id !== process.env.FACEBOOK_CLIENT_ID)
+    return null;
+
+  const profileResponse = await fetch(
+    `${FACEBOOK_GRAPH_URL}/me?fields=id,email&access_token=${encodeURIComponent(
+      userAccessToken
+    )}`
+  );
+  const profile = await profileResponse.json();
+  return profile.error ? null : profile;
+};
 
 /**
  * Route serving Cross Platform facebook authentication.
+ * Expects the Facebook user access token in `idToken`, and the account's `email` (and `name` for new users).
  * @name post/login/facebook
  * @function
  * @memberof module:Routers/passportRouter
@@ -158,88 +190,33 @@ router.post('/login/google', AuthenticateGoogle);
  */
 router.post(
   '/login/facebook',
-  catchAsync(async (req, res, next) => {
-    if (!req.body.idToken || !req.body.accessToken)
-      return res.status(400).send('request body lacks idToken or accessToken');
+  catchAsync(async (req, res) => {
+    if (!req.body.idToken)
+      return res.status(400).send('request body lacks idToken');
     if (!req.body.email)
       return res.status(400).send('request body lacks email');
 
-    const facebookVerifyresponse = await fetch(
-      `https://graph.facebook.com/debug token?input_token=${req.body.idToken}&access_token=${req.body.accessToken}`
-    );
-    if (facebookVerifyresponse.error)
+    // The token must belong to the account being logged in to
+    const profile = await verifyFacebookToken(req.body.idToken);
+    if (
+      !profile ||
+      !profile.email ||
+      profile.email.toLowerCase() !== req.body.email.toLowerCase()
+    )
       return res.status(400).send('invalid facebook token');
 
-    if (facebookVerifyresponse.is_valid === false)
-      return res.status(400).send('invalid facebook token');
-
-    var user = await User.findOne({ email: req.body.email });
+    let user = await User.findOne({ email: req.body.email });
     if (!user) {
-      user = new User({
+      user = await User.create({
         name: req.body.name,
         email: req.body.email,
-        password: Math.random().toString().substr(2, 10),
-        accountConfirmation: 1,
+        FacebookID: profile.id,
+        password: randomPassword(),
+        accountConfirmation: true,
       });
-      await user.save();
     }
 
     authenticationController.createSendToken(user, 201, res);
-  })
-);
-
-//for Web FE
-
-const decodeJWT = async (req, res, next) => {
-  const token = req.params.token;
-  const decoded = await promisify(jwt.verify)(
-    token,
-    process.env.JWT_SECRET
-  ).catch((error) => {
-    next(new AppError('Could not decode token.', 401));
-    // Handle the error.
-  });
-  // })(token, process.env.JWT_SECRET);
-  // 3) Check if user still exists
-  const currentUser = await User.findById(decoded.id);
-  if (!currentUser) {
-    return next(
-      new AppError(
-        'The user belonging to this token does no longer exist.',
-        401
-      )
-    );
-  }
-
-  // 4) Check if user changed password after the token was issued
-  if (currentUser.changedPasswordAfter(decoded.iat)) {
-    return next(
-      new AppError('User recently changed password! Please log in again.', 401)
-    );
-  }
-  //we'll see if we add changed pass after or just use changed at and compare hashoof kda
-  // GRANT ACCESS TO PROTECTED ROUTE
-  // req.user = currentUser;
-  return currentUser;
-};
-
-/**
- * Route serving Front End's Redirect Page.
- * @name post/login/googlefacebookverify/:token
- * @function
- * @memberof module:Routers/passportRouter
- * @inner
- * @param {string} path - Express path
- * @param {callback} middleware - Express middleware.
- */
-router.post(
-  '/login/googlefacebookverify/:token',
-  catchAsync(async (req, res, next) => {
-    const user = await decodeJWT(req, res, next);
-
-    console.log('user', user);
-
-    authenticationController.createSendToken(user, 200, res);
   })
 );
 

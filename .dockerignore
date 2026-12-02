@@ -1,0 +1,16 @@
+node_modules
+npm-debug.log*
+.git
+.gitignore
+.eslintrc.json
+.eslintignore
+.prettierrc
+*.env
+docs
+coverage
+tmp
+target
+__test__
+Dockerfile
+.dockerignore
+Jenkinsfile

@@ -1,16 +1,13 @@
+/** Express router providing the creator's event management routes
+ * @module Routers/creatorRouter
+ * @requires express
+ */
 const express = require('express');
-// const authController = require('../controllers/authenticationController');
 const creatorController = require('../controllers/creatorController');
 const authController = require('../controllers/authenticationController');
 
 const router = express.Router();
 
-/** Express router providing user related routes
- * @module Routers/creatorRouter
- * @requires express
- */
-
-// router.route('/').get(creatorController.getAllEvents);
 router.use(authController.protect);
 
 /**
@@ -25,17 +22,8 @@ router.use(authController.protect);
 router.get('/', creatorController.getEvents);
 
 /**
- * Route serving the creator to get Event by ID
- * @name get/:id
- * @function
- * @memberof module:Routers/creatorRouter
- * @inner
- * @param {string} path - Express path
- * @param {callback} middleware - Express middleware.
- */
-/**
- * Route serving delete Event
- * @name delete/:id
+ * Route serving the creator to get an Event by ID (GET) or delete it (DELETE)
+ * @name get|delete/:id
  * @function
  * @memberof module:Routers/creatorRouter
  * @inner
@@ -49,7 +37,7 @@ router
 
 /**
  * Route serving the creator to get Event Tickets
- * @name get/:id/ticket
+ * @name get/:id/tickets
  * @function
  * @memberof module:Routers/creatorRouter
  * @inner
@@ -57,5 +45,5 @@ router
  * @param {callback} middleware - Express middleware.
  */
 router.get('/:id/tickets', creatorController.getEventTicketsByCreator);
-// router.route('/events/:id/sales').get(creatorController.getSales);
+
 module.exports = router;

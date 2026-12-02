@@ -1,15 +1,13 @@
-/** Express router providing user related routes
+/** Express router providing ticket related routes
  * @module Routers/ticketRouter
  * @requires express
  */
 const express = require('express');
-// const passport = require('passport');
-
-// const userController = require('../controllers/userController');
 const authController = require('../controllers/authenticationController');
-const tickController = require('../controllers/ticketController');
+const ticketController = require('../controllers/ticketController');
+
 /**
- * Express router to mount user related functions on.
+ * Express router to mount ticket related functions on.
  * @type {object}
  * @const
  * @namespace ticketRouter
@@ -18,7 +16,7 @@ const router = express.Router();
 
 router.use(authController.protect);
 
-router.post('/', tickController.createTicket); //make sure i have to be logged in to create a ticket
-router.patch('/:id', tickController.editTicket); // Auth does not work
+router.post('/', ticketController.createTicket);
+router.patch('/:id', ticketController.editTicket);
 
 module.exports = router;

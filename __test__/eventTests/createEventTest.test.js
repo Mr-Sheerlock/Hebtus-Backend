@@ -15,24 +15,15 @@ const DBstring = process.env.TEST_DATABASE;
 jest.setTimeout(20000);
 beforeAll(async () => {
   // await User.deleteMany();
-  console.log('testDb is ', process.env.TEST_DATABASE);
-  await mongoose
-    .connect(DBstring, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    })
-    .then(() => {
-      console.log('TestDB is connected successfuly!');
-    });
+  await mongoose.connect(DBstring);
   await mongoose.connection.db.dropDatabase();
 });
 
 test('Check created successfully with image', async () => {
-  const user = await createConfirmedUser.createTestUser();
+  await createConfirmedUser.createTestUser();
   const jwtToken = await loginConfirmedUser.loginUser();
 
-  const filePath = `${__dirname}/testFiles/testimg.jpg`;
-  console.log('filePath is ', filePath);
+  const filePath = `${__dirname}/testfiles/testimg.jpg`;
   const res = await request(app)
     .post('/api/v1/events')
     .attach('image', filePath)

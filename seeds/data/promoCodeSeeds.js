@@ -10,11 +10,9 @@ module.exports.seedPromocodes = (event) => {
       discountAmount: faker.datatype.number(100),
       discountOrPercentage: [true, false][i % 2],
       eventID: event._id,
-      fake: 1,
     };
     promoCodeObjects.push(promoCodeObject);
   }
-  console.log(promoCodeObjects);
 
   return promoCodeObjects;
 };

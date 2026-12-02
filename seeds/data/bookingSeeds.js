@@ -6,7 +6,7 @@ module.exports.seedBookings = (users, eventTicket, userNum) => {
   const bookingObject = {
     name: users[userNum].name,
     gender: ['Male', 'Female'][userNum % 2],
-    phoneNumber: `'010'${faker.datatype.number({
+    phoneNumber: `010${faker.datatype.number({
       min: 10000000,
       max: 99999999,
     })}`,
@@ -21,7 +21,6 @@ module.exports.seedBookings = (users, eventTicket, userNum) => {
     userID: users[0]._id,
     ticketID: eventTicket._id,
     eventID: eventTicket.eventID,
-    fake: 1,
   };
   bookingObjects.push(bookingObject);
 

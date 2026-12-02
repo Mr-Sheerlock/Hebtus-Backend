@@ -1,6 +1,6 @@
 const FacebookStrategy = require('passport-facebook').Strategy;
 const User = require('../models/userModel');
-const createSendToken = require('../routes/authenticationRoute');
+const { randomPassword, splitDisplayName } = require('../utils/oauthUser');
 
 /**
  * The Function responsible for handling requests made by Users to login using Facebook
@@ -8,7 +8,7 @@ const createSendToken = require('../routes/authenticationRoute');
  */
 
 /**
- * @description - Creates Facebook strategy and creates a new user if it is his first time to register, else he is logged in immediately
+ * @description - Registers the Facebook strategy. Users are matched by Facebook ID and created on their first login.
  * @param {object} passport -parameter passed from passportRoute
  */
 exports.facebookAuth = function (passport) {
@@ -17,44 +17,30 @@ exports.facebookAuth = function (passport) {
       {
         clientID: process.env.FACEBOOK_CLIENT_ID,
         clientSecret: process.env.FACEBOOK_CLIENT_SECRET,
-        // callbackURL: '/api/v1/oauth/login/facebook/callback',
         callbackURL: 'https://hebtus.me/api/v1/oauth/login/facebook/callback',
         profileFields: ['id', 'displayName', 'emails', 'photos'],
       },
       /**
-       *
-       * @param {Object} accessToken -accessToken Object
-       * @param {Object} refreshToken -refreshtoken Object
-       * @param {Object} profile -profile Object
-       * @param {Object} done -done object
-       * @param {Object} req -req Object
-       * @param {Object} res -res Object
-       * @param {Object} next -The next object for express middleware
+       * @param {string} accessToken
+       * @param {string} refreshToken
+       * @param {object} profile - The Facebook profile.
+       * @param {Function} done - Passport callback.
        */
-      async (accessToken, refreshToken, profile, done, req, res, next) => {
-        // console.log(profile);
-        // 1)Create a new User object and add data to it
-        const newUser = {
-          FacebookID: profile.id,
-          name: {
-            firstName: profile.displayName.split(' ')[0], //profile.displayName.split(' ')[0],
-            lastName: profile.displayName.split(' ')[1], //profile.displayName.split(' ')[1],
-          },
-          password: Math.random().toString().substr(2, 10),
-          email: profile.id + '@facebook.com',
-          accountConfirmation: 1,
-        };
-        //2) Find this user using fb ID, if he is in the db then done, else add the created User to the DB
+      async (accessToken, refreshToken, profile, done) => {
         try {
-          let user = await User.findOne({ FacebookID: profile.id });
-          if (user) {
-            done(null, user);
-          } else {
-            user = await User.create(newUser);
-            done(null, user);
-          }
+          const user =
+            (await User.findOne({ FacebookID: profile.id })) ||
+            (await User.create({
+              FacebookID: profile.id,
+              name: splitDisplayName(profile.displayName),
+              password: randomPassword(),
+              // The email scope isn't requested, so a unique placeholder is used
+              email: `${profile.id}@facebook.com`,
+              accountConfirmation: true,
+            }));
+          done(null, user);
         } catch (err) {
-          console.error(err);
+          done(err);
         }
       }
     )

@@ -1,18 +1,26 @@
 /** @module module:Utils */
-/**
- * @function SendEmail
- * @requires nodemailer
- * @description Sends email and acts as an API with mail service.
- * @param {object} options  -The Email opions like mail, subject and message.
- */
 const nodemailer = require('nodemailer');
 const sgMail = require('@sendgrid/mail');
 
-const sendEmail = async (options) => {
-  let transporter;
+const DEVELOPMENT_SENDER = 'Hebtus Support <hello@hebtus.io>';
+
+/**
+ * @function sendEmail
+ * @description Sends an email through Nodemailer in development and SendGrid in production.
+ * No email is sent in any other environment (e.g. when running tests).
+ * @param {object} options
+ * @param {string} options.email - Recipient address.
+ * @param {string} options.subject - Email subject.
+ * @param {string} [options.message] - Plain-text body.
+ * @param {string} [options.html] - HTML body.
+ */
+const sendEmail = async ({ email, subject, message, html }) => {
+  const content = { to: email, subject };
+  if (message !== undefined) content.text = message;
+  if (html !== undefined) content.html = html;
+
   if (process.env.NODE_ENV === 'development') {
-    // 1) Create a transporter
-    transporter = nodemailer.createTransport({
+    const transporter = nodemailer.createTransport({
       host: process.env.EMAIL_HOST,
       port: process.env.EMAIL_PORT,
       auth: {
@@ -20,30 +28,13 @@ const sendEmail = async (options) => {
         pass: process.env.EMAIL_PASSWORD,
       },
     });
-    // 2) Define the email options
-    let mailOptions = {
-      from: 'Hebtus Support <hello@hebtus.io>',
-      to: options.email,
-      subject: options.subject,
-      text: options.message,
-      // html:
-    };
-
-    // 3) Actually send the email
-    await transporter.sendMail(mailOptions);
+    await transporter.sendMail({ from: DEVELOPMENT_SENDER, ...content });
   } else if (process.env.NODE_ENV === 'production') {
-    console.log(process.env.SENDGRID_VERIFIED_EMAIL);
     sgMail.setApiKey(process.env.SENDGRID_API_KEY);
-
-    // 2) Define the email options
-    const mailOptions = {
+    await sgMail.send({
       from: process.env.SENDGRID_VERIFIED_EMAIL,
-      to: options.email,
-      subject: options.subject,
-      text: options.message,
-      // html:
-    };
-    await sgMail.send(mailOptions);
+      ...content,
+    });
   }
 };
 
