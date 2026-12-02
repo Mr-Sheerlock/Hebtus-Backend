@@ -17,6 +17,9 @@ const DBstring = process.env.TEST_DATABASE;
 beforeAll(async () => {
   // Connect to the test database
   await mongoose.connect(DBstring);
+  // Start from an empty database so data left by other suites can't collide
+  await mongoose.connection.db.dropDatabase();
+  await mongoose.connection.syncIndexes(); // dropping also removed the indexes (e.g. 2dsphere)
 });
 
 test('Check correct returned not', async () => {

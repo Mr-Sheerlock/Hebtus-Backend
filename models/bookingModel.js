@@ -77,21 +77,34 @@ const bookingsSchema = new mongoose.Schema({
 });
 
 // Reserves the seats on the ticket and counts them as sold on the event.
-// Uses find/save (rather than an atomic update) so the ticket's capacity rules are checked.
+//
+// The capacity check and the increment happen in ONE atomic MongoDB operation: the update only
+// matches the ticket if the seats still fit. Reading the ticket, adding in memory and saving it
+// back would let concurrent bookings all see the same old count and overwrite each other
+// (overselling, plus a wrong counter).
 bookingsSchema.pre('save', async function () {
   if (!this.isNew) return;
 
-  const ticket = await Ticket.findById(this.ticketID);
-  if (!ticket) throw new AppError('This ticket type is not available', 404);
-
-  ticket.currentReservations += this.quantity;
-  if (ticket.currentReservations > ticket.capacity) {
-    throw new AppError(
-      'Current reservation count exceeds the ticket capacity',
-      404
-    );
+  const reserved = await Ticket.findOneAndUpdate(
+    {
+      _id: this.ticketID,
+      $expr: {
+        $lte: [{ $add: ['$currentReservations', this.quantity] }, '$capacity'],
+      },
+    },
+    { $inc: { currentReservations: this.quantity } }
+  );
+  if (!reserved) {
+    // Either the ticket doesn't exist or there aren't enough seats left
+    const ticketExists = await Ticket.exists({ _id: this.ticketID });
+    throw ticketExists
+      ? new AppError(
+          'Current reservation count exceeds the ticket capacity',
+          404
+        )
+      : new AppError('This ticket type is not available', 404);
   }
-  await ticket.save({ validateBeforeSave: false });
+
   await Event.updateOne(
     { _id: this.eventID },
     { $inc: { ticketsSold: this.quantity } }

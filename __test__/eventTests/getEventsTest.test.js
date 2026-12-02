@@ -18,6 +18,9 @@ let userID = '';
 beforeAll(async () => {
   // await User.deleteMany();
   await mongoose.connect(DBstring);
+  // Start from an empty database so data left by other suites can't collide
+  await mongoose.connection.db.dropDatabase();
+  await mongoose.connection.syncIndexes(); // dropping also removed the indexes (e.g. 2dsphere)
   // await mongoose.connection.collection('users').deleteMany({});
   const user = await User.create({
     name: {

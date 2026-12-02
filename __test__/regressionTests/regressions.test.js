@@ -6,6 +6,7 @@ const app = require('../../app');
 const Event = require('../../models/eventModel');
 const Ticket = require('../../models/ticketModel');
 const PromoCode = require('../../models/promoCodeModel');
+const Booking = require('../../models/bookingModel');
 const createConfirmedUser = require('../testutils/createConfirmedUser');
 const loginConfirmedUser = require('../testutils/loginConfirmedUser');
 
@@ -139,6 +140,33 @@ describe('Bookings', () => {
       .expect(200);
     expect(res.body.totalPrice).toBe(180);
     expect((await PromoCode.findOne({ codeName: 'OWN10' })).uses).toBe(1);
+  });
+
+  test('never sell more seats than a ticket has, even when buyers race', async () => {
+    const lastSeat = await Ticket.create({
+      name: 'last seat',
+      type: 'Regular',
+      price: 100,
+      capacity: 1,
+      sellingStartTime: new Date(Date.now() + DAY_MS),
+      sellingEndTime: new Date(Date.now() + DAY_MS * 5),
+      eventID: event._id,
+    });
+    const buy = () =>
+      request(app)
+        .post('/api/v1/bookings/')
+        .set('authorization', `Bearer ${creatorToken}`)
+        .send(
+          bookingBody({ bookings: [{ ticketID: lastSeat._id, quantity: 1 }] })
+        );
+
+    // 20 purchases at the same moment
+    const responses = await Promise.all(Array.from({ length: 20 }, buy));
+
+    expect(responses.filter((res) => res.status === 200)).toHaveLength(1);
+    expect(responses.filter((res) => res.status === 400)).toHaveLength(19);
+    expect(await Booking.countDocuments({ ticketID: lastSeat._id })).toBe(1);
+    expect((await Ticket.findById(lastSeat._id)).currentReservations).toBe(1);
   });
 });
 
